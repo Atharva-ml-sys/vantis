@@ -4,12 +4,12 @@ import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import EnterScreen from "@/components/EnterScreen";
 import IntroVideo from "@/components/IntroVideo";
+import HeroScene from "@/components/HeroScene";
 
 export default function Home() {
   // stage: "enter" | "video" | "transition" | "hero"
   const [stage, setStage] = useState("enter");
 
-  // When we hit "transition", hold black briefly, then reveal hero
   useEffect(() => {
     if (stage === "transition") {
       const timer = setTimeout(() => setStage("hero"), 700);
@@ -28,7 +28,6 @@ export default function Home() {
           <IntroVideo key="video" onComplete={() => setStage("transition")} />
         )}
 
-        {/* Black hold — cinematic scene change */}
         {stage === "transition" && (
           <motion.div
             key="transition"
@@ -46,24 +45,71 @@ export default function Home() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 1.2, ease: "easeOut" }}
-            className="fixed inset-0 flex flex-col items-center justify-center bg-vantis-black"
+            className="fixed inset-0 bg-vantis-black"
           >
-            {/* Temporary hero placeholder — real 3D hero comes in Phase 2 */}
-            <p className="font-body text-vantis-red text-sm tracking-[0.3em] mb-6 uppercase">
-              Stage: Hero
-            </p>
-            <h2 className="font-display font-bold text-vantis-white text-6xl md:text-8xl tracking-tight">
-              VANTIS
-            </h2>
-            <p className="font-body text-vantis-grey text-base mt-6">
-              Hero jet loads here in Phase 2
-            </p>
-            <button
-              onClick={() => setStage("enter")}
-              className="mt-12 font-body text-vantis-grey text-xs tracking-[0.2em] uppercase hover:text-vantis-red transition-colors"
-            >
-              ↺ Restart experience
-            </button>
+            {/* Layer 1: 3D Jet */}
+            <HeroScene />
+
+            {/* Layer 2: Overlay text */}
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-center px-8 md:px-16">
+              <motion.p
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.6, duration: 0.8 }}
+                className="font-body text-vantis-red text-xs md:text-sm tracking-[0.4em] uppercase mb-4"
+              >
+                Air Superiority · Fifth Generation
+              </motion.p>
+
+              <motion.h1
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.8, duration: 1 }}
+                className="font-display font-bold text-vantis-white text-6xl md:text-8xl lg:text-9xl leading-[0.9] tracking-tighter"
+              >
+                F-22
+                <br />
+                <span className="text-vantis-white/90">RAPTOR</span>
+              </motion.h1>
+            </div>
+
+            {/* Layer 3: Bottom meta-bar */}
+            <div className="absolute bottom-0 left-0 w-full border-t border-vantis-faint bg-vantis-black/40 backdrop-blur-sm">
+              <div className="flex items-center justify-between px-8 md:px-16 py-5">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 1.2, duration: 0.8 }}
+                  className="flex items-center gap-3"
+                >
+                  <span className="flex flex-col gap-1">
+                    <span className="w-4 h-px bg-vantis-red animate-pulse" />
+                  </span>
+                  <span className="font-body text-vantis-grey text-xs tracking-[0.2em] uppercase">
+                    Scroll to Explore
+                  </span>
+                </motion.div>
+
+                <motion.p
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 1.3, duration: 0.8 }}
+                  className="hidden md:block font-body text-vantis-light-grey text-sm tracking-wide"
+                >
+                  Lockheed Martin · USAF
+                </motion.p>
+
+                <motion.button
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 1.4, duration: 0.8 }}
+                  onClick={() => setStage("enter")}
+                  className="font-body text-vantis-grey text-xs tracking-[0.2em] uppercase hover:text-vantis-red transition-colors"
+                >
+                  ↺ Restart
+                </motion.button>
+              </div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
