@@ -20,11 +20,12 @@ const PART_GROUPS = {
 };
 
 // Per-section highlight weight (1 = full brightness, low = dimmed) for each group.
-// Index matches the 5 scroll sections: hero, airframe, cockpit, propulsion, gear.
+// Index matches the 6 scroll sections: hero, airframe, cockpit, propulsion, armament, gear.
 const FOCUS = [
   { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
   { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
   { airframe: 0.28, cockpit: 1, landingGear: 0.22, other: 0.28 },
+  { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
   { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
   { airframe: 0.28, cockpit: 0.22, landingGear: 1, other: 0.28 },
 ];
@@ -41,22 +42,32 @@ const jetRig = {
   radius: 1,
 };
 
-// Propulsion-section model swap: engine fades in over the rise window,
-// holds, then fades back out over the fall window, handing back to the jet.
-const PROP_FADE_IN_START = 0.62;
-const PROP_FADE_IN_END = 0.7;
-const PROP_FADE_OUT_START = 0.8;
-const PROP_FADE_OUT_END = 0.88;
+// Per-model swap windows: each fades in over its rise window, holds, then
+// fades back out over its fall window, handing back to the jet. 6 sections
+// spaced at 0.2 each (hero 0, airframe 0.2, cockpit 0.4, propulsion 0.6,
+// armament 0.8, gear 1.0) — each window is centered on its section's
+// landmark with a gap to its neighbor so the two swaps never overlap.
+const PROP_FADE_IN_START = 0.52;
+const PROP_FADE_IN_END = 0.57;
+const PROP_FADE_OUT_START = 0.63;
+const PROP_FADE_OUT_END = 0.68;
 
-function computeEngineFactor(progress) {
-  const rise = THREE.MathUtils.smoothstep(progress, PROP_FADE_IN_START, PROP_FADE_IN_END);
-  const fall = 1 - THREE.MathUtils.smoothstep(progress, PROP_FADE_OUT_START, PROP_FADE_OUT_END);
+const ARM_FADE_IN_START = 0.72;
+const ARM_FADE_IN_END = 0.77;
+const ARM_FADE_OUT_START = 0.83;
+const ARM_FADE_OUT_END = 0.88;
+
+function computeSwapFactor(progress, inStart, inEnd, outStart, outEnd) {
+  const rise = THREE.MathUtils.smoothstep(progress, inStart, inEnd);
+  const fall = 1 - THREE.MathUtils.smoothstep(progress, outStart, outEnd);
   return Math.min(rise, fall);
 }
 
-// Damped 0..1 crossfade value (0 = jet fully shown, 1 = engine fully shown),
-// read by both Jet and Engine so their fades stay mirrored.
-const swapState = { factor: 0 };
+// Damped 0..1 crossfade values (0 = jet fully shown, 1 = swapped-in model
+// fully shown), read by Jet, CameraRig, and the respective model component
+// so their fades and camera lock-on stay mirrored.
+const engineSwap = { factor: 0 };
+const missileSwap = { factor: 0 };
 
 const engineRig = {
   ready: false,
@@ -65,8 +76,16 @@ const engineRig = {
   worldRadius: 0, // current scaled bounding radius, recomputed every frame
 };
 
-const ENGINE_SCALE_FACTOR = 1.0; // engine's scaled bounding radius relative to the jet's
+const missileRig = {
+  ready: false,
+  meshes: [], // { material, mesh }
+  nativeRadius: 1,
+  worldRadius: 0,
+};
+
+const SWAP_SCALE_FACTOR = 1.0; // swapped-in model's scaled bounding radius relative to the jet's
 const ENGINE_FIT_MARGIN = 1.05; // tighter than the jet's 1.3 — a close, filling "reveal" shot
+const MISSILE_FIT_MARGIN = 1.15; // a touch more headroom for the missile's elongated shape
 
 function orbitPosition(target, radius, theta, phi) {
   return new THREE.Vector3(
@@ -154,6 +173,7 @@ function buildRig(scene) {
   const lookAirframe = center.clone();
   const lookCockpit = center.clone().lerp(cockpitCenter, 0.7);
   const lookPropulsion = center.clone().lerp(rearPoint, 0.6);
+  const lookArmament = center.clone(); // internal weapons bays sit mid-belly, near overall center
   const lookGear = center.clone().lerp(landingCenter, 0.75);
 
   const sections = [
@@ -161,6 +181,7 @@ function buildRig(scene) {
     { theta: 1.3, phi: 1.0, radius: fitRadius * 0.95, lookAt: lookAirframe },
     { theta: 0.25, phi: 1.25, radius: fitRadius * 0.5, lookAt: lookCockpit },
     { theta: 2.6, phi: 1.05, radius: fitRadius * 0.65, lookAt: lookPropulsion },
+    { theta: 3.3, phi: 1.2, radius: fitRadius * 0.6, lookAt: lookArmament },
     { theta: 4.0, phi: 1.85, radius: fitRadius * 0.55, lookAt: lookGear },
   ];
 
@@ -192,6 +213,31 @@ function buildEngineMaterials(scene) {
   engineRig.ready = true;
 }
 
+// Unlike the engine, the missile keeps its original textured materials —
+// just cloned (so dimming/fading never leaks into a shared instance) and
+// made transparent for the crossfade.
+function buildMissileMaterials(scene) {
+  const meshes = [];
+
+  scene.traverse((child) => {
+    if (!child.isMesh) return;
+    const isArray = Array.isArray(child.material);
+    const originalMats = isArray ? child.material : [child.material];
+    const clonedMats = originalMats.map((mat) => {
+      const m = mat.clone();
+      m.transparent = true;
+      m.opacity = 0;
+      return m;
+    });
+    child.material = isArray ? clonedMats : clonedMats[0];
+    child.visible = false;
+    clonedMats.forEach((m) => meshes.push({ material: m, mesh: child }));
+  });
+
+  missileRig.meshes = meshes;
+  missileRig.ready = true;
+}
+
 function Jet() {
   const ref = useRef();
   const { scene } = useGLTF("/models/f22.glb");
@@ -202,9 +248,11 @@ function Jet() {
   }, [scene]);
 
   useFrame((state, delta) => {
+    const swapFactor = Math.max(engineSwap.factor, missileSwap.factor);
+
     if (ref.current) {
       ref.current.rotation.y += delta * 0.03; // slow cinematic idle drift
-      ref.current.visible = swapState.factor < 0.985; // hide once engine fully takes over
+      ref.current.visible = swapFactor < 0.985; // hide once a swapped-in model fully takes over
     }
 
     if (!jetRig.ready) return;
@@ -213,7 +261,7 @@ function Jet() {
     const f = p - i;
     const focusA = FOCUS[i];
     const focusB = FOCUS[i + 1];
-    const jetVisibility = 1 - swapState.factor; // crossfade out during the propulsion swap
+    const jetVisibility = 1 - swapFactor; // crossfade out during the propulsion/armament swaps
 
     for (const entry of jetRig.meshes) {
       const target = THREE.MathUtils.lerp(focusA[entry.group], focusB[entry.group], f);
@@ -256,11 +304,11 @@ function Engine() {
     // so a jetRig that isn't ready yet on the very first frames self-corrects
     // instead of permanently locking in a bad early value.
     const jetRadius = jetRig.ready ? jetRig.radius : engineRig.nativeRadius;
-    const worldRadius = jetRadius * ENGINE_SCALE_FACTOR;
+    const worldRadius = jetRadius * SWAP_SCALE_FACTOR;
     spinRef.current.scale.setScalar(worldRadius / engineRig.nativeRadius);
     engineRig.worldRadius = worldRadius;
 
-    const factor = swapState.factor;
+    const factor = engineSwap.factor;
     const visible = factor > 0.015;
     groupRef.current.visible = visible;
 
@@ -286,10 +334,83 @@ function Engine() {
   );
 }
 
+function Missile() {
+  const groupRef = useRef(); // tracks the on-screen position (the armament look-at point)
+  const spinRef = useRef(); // scaled + spun independently of the position tracking above
+  const { scene } = useGLTF("/models/missile.glb");
+
+  useEffect(() => {
+    missileRig.ready = false;
+    buildMissileMaterials(scene);
+
+    // Center on the missile's own geometry immediately — this only reads
+    // the missile's own bounding box, so it can never race against the jet's load.
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    scene.position.sub(center);
+    missileRig.nativeRadius = Math.max(size.length() * 0.5, 0.001);
+
+    missileRig.ready = true;
+  }, [scene]);
+
+  useFrame((state, delta) => {
+    if (!missileRig.ready || !groupRef.current || !spinRef.current) return;
+
+    // Re-derive scale from the jet's radius every frame (rather than once)
+    // so a jetRig that isn't ready yet on the very first frames self-corrects
+    // instead of permanently locking in a bad early value.
+    const jetRadius = jetRig.ready ? jetRig.radius : missileRig.nativeRadius;
+    const worldRadius = jetRadius * SWAP_SCALE_FACTOR;
+    spinRef.current.scale.setScalar(worldRadius / missileRig.nativeRadius);
+    missileRig.worldRadius = worldRadius;
+
+    const factor = missileSwap.factor;
+    const visible = factor > 0.015;
+    groupRef.current.visible = visible;
+
+    if (jetRig.ready && jetRig.sections[4]) {
+      groupRef.current.position.lerp(jetRig.sections[4].lookAt, 0.08);
+    }
+    if (visible) {
+      spinRef.current.rotation.y += delta * 0.15; // slow idle spin while on display
+    }
+
+    for (const entry of missileRig.meshes) {
+      entry.material.opacity = factor;
+      entry.mesh.visible = visible;
+    }
+  });
+
+  return (
+    <group ref={groupRef}>
+      <group ref={spinRef}>
+        <primitive object={scene} />
+      </group>
+    </group>
+  );
+}
+
 function SwapDriver() {
   useFrame(() => {
-    const target = computeEngineFactor(scrollState.progress);
-    swapState.factor += (target - swapState.factor) * 0.06;
+    const engineTarget = computeSwapFactor(
+      scrollState.progress,
+      PROP_FADE_IN_START,
+      PROP_FADE_IN_END,
+      PROP_FADE_OUT_START,
+      PROP_FADE_OUT_END
+    );
+    engineSwap.factor += (engineTarget - engineSwap.factor) * 0.06;
+
+    const missileTarget = computeSwapFactor(
+      scrollState.progress,
+      ARM_FADE_IN_START,
+      ARM_FADE_IN_END,
+      ARM_FADE_OUT_START,
+      ARM_FADE_OUT_END
+    );
+    missileSwap.factor += (missileTarget - missileSwap.factor) * 0.06;
   });
   return null;
 }
@@ -317,22 +438,36 @@ function CameraRig() {
     const orbitLook = a.lookAt.clone().lerp(b.lookAt, f);
     const orbitPos = orbitPosition(orbitLook, radius, theta, phi);
 
-    // The normal orbit keeps sweeping toward the gear section through the
-    // propulsion window, which would carry the engine (fixed in place) off
-    // frame. Blend the camera toward a pose locked onto the engine instead,
-    // proportional to how visible the engine currently is — steady and
-    // centered at full display, seamless orbit otherwise.
-    let targetPos = orbitPos;
-    let targetLook = orbitLook;
+    // The normal orbit keeps sweeping toward the next section through each
+    // swap window, which would carry the swapped-in model (fixed in place)
+    // off frame. Blend the camera toward a pose locked onto whichever model
+    // is currently on display, proportional to its visibility — steady and
+    // centered at full display, seamless orbit otherwise. The two windows
+    // never overlap, so at most one of these blends is ever active.
+    let targetPos = orbitPos.clone();
+    let targetLook = orbitLook.clone();
+    const fitDenom = Math.sin(THREE.MathUtils.degToRad(CAMERA_FOV) / 2);
+
     const propulsionSection = sections[3];
-    if (propulsionSection) {
+    if (propulsionSection && engineSwap.factor > 0) {
       const engineFitRadius = engineRig.worldRadius
-        ? (engineRig.worldRadius / Math.sin(THREE.MathUtils.degToRad(CAMERA_FOV) / 2)) * ENGINE_FIT_MARGIN
+        ? (engineRig.worldRadius / fitDenom) * ENGINE_FIT_MARGIN
         : propulsionSection.radius;
       const frozenLook = propulsionSection.lookAt;
       const frozenPos = orbitPosition(frozenLook, engineFitRadius, propulsionSection.theta, propulsionSection.phi);
-      targetPos = orbitPos.clone().lerp(frozenPos, swapState.factor);
-      targetLook = orbitLook.clone().lerp(frozenLook, swapState.factor);
+      targetPos.lerp(frozenPos, engineSwap.factor);
+      targetLook.lerp(frozenLook, engineSwap.factor);
+    }
+
+    const armamentSection = sections[4];
+    if (armamentSection && missileSwap.factor > 0) {
+      const missileFitRadius = missileRig.worldRadius
+        ? (missileRig.worldRadius / fitDenom) * MISSILE_FIT_MARGIN
+        : armamentSection.radius;
+      const frozenLook = armamentSection.lookAt;
+      const frozenPos = orbitPosition(frozenLook, missileFitRadius, armamentSection.theta, armamentSection.phi);
+      targetPos.lerp(frozenPos, missileSwap.factor);
+      targetLook.lerp(frozenLook, missileSwap.factor);
     }
 
     if (!initialized.current) {
@@ -394,6 +529,7 @@ export default function HeroScene() {
           <directionalLight position={[-5, 3, -5]} intensity={0.7} color="#ee2c3c" />
           <Jet />
           <Engine />
+          <Missile />
           <SwapDriver />
           <CameraRig />
           <Environment preset="city" />
@@ -406,3 +542,4 @@ export default function HeroScene() {
 
 useGLTF.preload("/models/f22.glb");
 useGLTF.preload("/models/engine.glb");
+useGLTF.preload("/models/missile.glb");

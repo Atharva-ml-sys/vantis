@@ -72,7 +72,7 @@ export default function SpecCounters({ onOpenPanel }) {
     >
       <div className="w-full max-w-2xl">
         <p className="font-body text-vantis-red text-xs md:text-sm tracking-[0.35em] uppercase mb-4">
-          05 — Performance
+          06 — Performance
         </p>
         <h2 className="font-display font-bold text-vantis-white text-5xl md:text-7xl leading-[0.9] tracking-tighter mb-10">
           By the

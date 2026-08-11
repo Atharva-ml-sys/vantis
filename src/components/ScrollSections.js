@@ -33,8 +33,15 @@ const SECTIONS = [
     align: "left",
   },
   {
+    id: "armament",
+    label: "04 — Armament",
+    title: "Silent,\nThen Lethal",
+    desc: "All primary weapons ride in internal bays to preserve the Raptor's stealth profile — six AIM-120 AMRAAM and two AIM-9 Sidewinder, released in the split second it takes to fire.",
+    align: "right",
+  },
+  {
     id: "gear",
-    label: "04 — Landing Systems",
+    label: "05 — Landing Systems",
     title: "Ground\nto Sky",
     desc: "Retractable tricycle landing gear engineered for high-speed operations, deploying and stowing in seconds.",
     align: "right",
