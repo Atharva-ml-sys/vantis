@@ -3,14 +3,6 @@
 import { useRef, useEffect, useState } from "react";
 import { motion, useInView } from "framer-motion";
 
-const SPECS = [
-  { label: "Max Speed", value: 2.25, suffix: " Mach", decimals: 2 },
-  { label: "Total Thrust", value: 70000, suffix: " lb", decimals: 0, prefix: "" },
-  { label: "Service Ceiling", value: 65000, suffix: " ft", decimals: 0 },
-  { label: "Supercruise", value: 1.8, suffix: " Mach", decimals: 1 },
-  { label: "Rate of Climb", value: 62000, suffix: " ft/min", decimals: 0 },
-];
-
 function useCountUp(target, decimals, duration = 2000, start) {
   const [value, setValue] = useState(0);
 
@@ -61,7 +53,7 @@ function SpecItem({ spec, index, inView }) {
   );
 }
 
-export default function SpecCounters({ onOpenPanel }) {
+export default function SpecCounters({ specs, sectionNumber, onOpenPanel }) {
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, margin: "-100px" });
 
@@ -72,7 +64,7 @@ export default function SpecCounters({ onOpenPanel }) {
     >
       <div className="w-full max-w-2xl">
         <p className="font-body text-vantis-red text-xs md:text-sm tracking-[0.35em] uppercase mb-4">
-          06 — Performance
+          {String(sectionNumber).padStart(2, "0")} — Performance
         </p>
         <h2 className="font-display font-bold text-vantis-white text-5xl md:text-7xl leading-[0.9] tracking-tighter mb-10">
           By the
@@ -81,7 +73,7 @@ export default function SpecCounters({ onOpenPanel }) {
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12">
-          {SPECS.map((spec, i) => (
+          {specs.map((spec, i) => (
             <SpecItem key={spec.label} spec={spec} index={i} inView={inView} />
           ))}
         </div>

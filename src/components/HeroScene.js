@@ -9,83 +9,28 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
-const scrollState = { progress: 0 };
 const CAMERA_FOV = 45;
-
-// Named mesh groups from the F-22 glb — used to target the spotlight.
-const PART_GROUPS = {
-  airframe: ["F-22-airframe"],
-  cockpit: ["F-22-canopy", "F-22-cockpit", "F-22-hud", "F-22-instrGlass"],
-  landingGear: ["F-22-landingOff", "F-22-landingOn", "F-22-landingOnLight"],
-};
-
-// Per-section highlight weight (1 = full brightness, low = dimmed) for each group.
-// Index matches the 6 scroll sections: hero, airframe, cockpit, propulsion, armament, gear.
-const FOCUS = [
-  { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
-  { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
-  { airframe: 0.28, cockpit: 1, landingGear: 0.22, other: 0.28 },
-  { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
-  { airframe: 1, cockpit: 0.22, landingGear: 0.22, other: 1 },
-  { airframe: 0.28, cockpit: 0.22, landingGear: 1, other: 0.28 },
-];
-
 const DARK_COLOR = new THREE.Color("#1a1a1d");
+const SWAP_SCALE_FACTOR = 1.0; // swapped-in model's scaled bounding radius relative to the jet's
 
-// Shared, mutable rig populated once the model loads. The camera rig and the
-// dimming logic both read from this every frame so they stay in sync without
-// prop-drilling between sibling R3F components.
-const jetRig = {
-  ready: false,
-  meshes: [], // { material, group, originalColor, weight }
-  sections: [], // { theta, phi, radius, lookAt: Vector3 } per scroll section
-  radius: 1,
-};
-
-// Per-model swap windows: each fades in over its rise window, holds, then
-// fades back out over its fall window, handing back to the jet. 6 sections
-// spaced at 0.2 each (hero 0, airframe 0.2, cockpit 0.4, propulsion 0.6,
-// armament 0.8, gear 1.0) — each window is centered on its section's
-// landmark with a gap to its neighbor so the two swaps never overlap.
-const PROP_FADE_IN_START = 0.52;
-const PROP_FADE_IN_END = 0.57;
-const PROP_FADE_OUT_START = 0.63;
-const PROP_FADE_OUT_END = 0.68;
-
-const ARM_FADE_IN_START = 0.72;
-const ARM_FADE_IN_END = 0.77;
-const ARM_FADE_OUT_START = 0.83;
-const ARM_FADE_OUT_END = 0.88;
+// A single active HeroScene is ever mounted at a time (page.js keys the
+// whole hero subtree by jet id, so switching jets fully unmounts the old
+// tree before mounting the new one). This shared, mutable rig is what the
+// camera rig, jet, and swap models all read from every frame so they stay
+// in sync without prop-drilling — each owns resetting/rebuilding its own
+// slice inside its own effect, exactly like the model swaps below, so a
+// fresh jet always rebuilds cleanly regardless of what the previous one
+// left behind.
+const scrollState = { progress: 0 };
+const jetRig = { ready: false, meshes: [], sections: [], radius: 1 };
+const swapFactors = {}; // id -> { factor }
+const swapRigs = {}; // id -> { ready, meshes, nativeRadius, worldRadius }
 
 function computeSwapFactor(progress, inStart, inEnd, outStart, outEnd) {
   const rise = THREE.MathUtils.smoothstep(progress, inStart, inEnd);
   const fall = 1 - THREE.MathUtils.smoothstep(progress, outStart, outEnd);
   return Math.min(rise, fall);
 }
-
-// Damped 0..1 crossfade values (0 = jet fully shown, 1 = swapped-in model
-// fully shown), read by Jet, CameraRig, and the respective model component
-// so their fades and camera lock-on stay mirrored.
-const engineSwap = { factor: 0 };
-const missileSwap = { factor: 0 };
-
-const engineRig = {
-  ready: false,
-  meshes: [], // { material, mesh }
-  nativeRadius: 1, // engine's own bounding radius, pre-scale — set once, never re-raced
-  worldRadius: 0, // current scaled bounding radius, recomputed every frame
-};
-
-const missileRig = {
-  ready: false,
-  meshes: [], // { material, mesh }
-  nativeRadius: 1,
-  worldRadius: 0,
-};
-
-const SWAP_SCALE_FACTOR = 1.0; // swapped-in model's scaled bounding radius relative to the jet's
-const ENGINE_FIT_MARGIN = 1.05; // tighter than the jet's 1.3 — a close, filling "reveal" shot
-const MISSILE_FIT_MARGIN = 1.15; // a touch more headroom for the missile's elongated shape
 
 function orbitPosition(target, radius, theta, phi) {
   return new THREE.Vector3(
@@ -102,14 +47,15 @@ function lerpAngle(a, b, t) {
   return a + diff * t;
 }
 
-function groupNameFor(meshName) {
-  for (const [group, names] of Object.entries(PART_GROUPS)) {
+function groupNameFor(meshName, partGroups) {
+  for (const [group, names] of Object.entries(partGroups)) {
     if (names.some((n) => meshName.includes(n))) return group;
   }
   return "other";
 }
 
-function buildRig(scene) {
+function buildRig(scene, jet) {
+  const { partGroups, materialOverride, cameraPoses } = jet;
   scene.updateMatrixWorld(true);
 
   const meshes = [];
@@ -122,14 +68,25 @@ function buildRig(scene) {
 
   scene.traverse((child) => {
     if (!child.isMesh) return;
-    const group = groupNameFor(child.name);
+    const group = groupNameFor(child.name, partGroups);
     groupBoxes[group].expandByObject(child);
 
-    // Clone materials per-mesh so dimming one part never affects another
-    // mesh that happened to share the same material instance.
     const isArray = Array.isArray(child.material);
     const originalMats = isArray ? child.material : [child.material];
+
+    // Either force a uniform premium finish (for models that ship without
+    // their own textures) or clone the model's own materials per-mesh so
+    // dimming one part never affects another mesh sharing a material.
     const clonedMats = originalMats.map((mat) => {
+      if (materialOverride) {
+        return new THREE.MeshStandardMaterial({
+          color: new THREE.Color(materialOverride.color),
+          metalness: materialOverride.metalness ?? 0.8,
+          roughness: materialOverride.roughness ?? 0.35,
+          envMapIntensity: 1.3,
+          transparent: true,
+        });
+      }
       const m = mat.clone();
       m.transparent = true;
       return m;
@@ -169,21 +126,20 @@ function buildRig(scene) {
   const fovRad = THREE.MathUtils.degToRad(CAMERA_FOV);
   const fitRadius = (radius / Math.sin(fovRad / 2)) * 1.3; // whole-jet framing, with margin
 
-  const lookHero = center.clone();
-  const lookAirframe = center.clone();
-  const lookCockpit = center.clone().lerp(cockpitCenter, 0.7);
-  const lookPropulsion = center.clone().lerp(rearPoint, 0.6);
-  const lookArmament = center.clone(); // internal weapons bays sit mid-belly, near overall center
-  const lookGear = center.clone().lerp(landingCenter, 0.75);
+  // Named look-at anchors a jet's camera poses can reference. "center" is
+  // the trivial case (lerp toward itself), so every pose can share the same
+  // lerp call regardless of which anchor it names.
+  const anchors = { center, cockpit: cockpitCenter, rear: rearPoint, landingGear: landingCenter };
 
-  const sections = [
-    { theta: 0.5, phi: 1.15, radius: fitRadius, lookAt: lookHero },
-    { theta: 1.3, phi: 1.0, radius: fitRadius * 0.95, lookAt: lookAirframe },
-    { theta: 0.25, phi: 1.25, radius: fitRadius * 0.5, lookAt: lookCockpit },
-    { theta: 2.6, phi: 1.05, radius: fitRadius * 0.65, lookAt: lookPropulsion },
-    { theta: 3.3, phi: 1.2, radius: fitRadius * 0.6, lookAt: lookArmament },
-    { theta: 4.0, phi: 1.85, radius: fitRadius * 0.55, lookAt: lookGear },
-  ];
+  // One camera viewpoint per scroll section, entirely data-driven so jets
+  // with different section counts (e.g. Rafale's extra Deep Strike section)
+  // each supply their own bespoke orbit — see `cameraPoses` in jets.js.
+  const sections = cameraPoses.map((pose) => ({
+    theta: pose.theta,
+    phi: pose.phi,
+    radius: fitRadius * (pose.radiusScale ?? 1),
+    lookAt: center.clone().lerp(anchors[pose.look.anchor], pose.look.blend),
+  }));
 
   jetRig.meshes = meshes;
   jetRig.sections = sections;
@@ -191,64 +147,52 @@ function buildRig(scene) {
   jetRig.ready = true;
 }
 
-function buildEngineMaterials(scene) {
-  const meshes = [];
-
-  scene.traverse((child) => {
-    if (!child.isMesh) return;
-    const metal = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#2e3136"),
-      metalness: 0.92,
-      roughness: 0.28,
-      envMapIntensity: 1.5,
-      transparent: true,
-      opacity: 0,
-    });
-    child.material = metal;
-    child.visible = false;
-    meshes.push({ material: metal, mesh: child });
-  });
-
-  engineRig.meshes = meshes;
-  engineRig.ready = true;
-}
-
-// Unlike the engine, the missile keeps its original textured materials —
-// just cloned (so dimming/fading never leaks into a shared instance) and
-// made transparent for the crossfade.
-function buildMissileMaterials(scene) {
+// Builds materials for a swapped-in model: either a forced uniform finish
+// (e.g. the generic dark-metal engine) or the model's own textured
+// materials preserved and made transparent for the crossfade (the missile).
+function buildSwapMaterials(scene, materialOverride) {
   const meshes = [];
 
   scene.traverse((child) => {
     if (!child.isMesh) return;
     const isArray = Array.isArray(child.material);
     const originalMats = isArray ? child.material : [child.material];
-    const clonedMats = originalMats.map((mat) => {
+    const newMats = originalMats.map((mat) => {
+      if (materialOverride) {
+        return new THREE.MeshStandardMaterial({
+          color: new THREE.Color(materialOverride.color),
+          metalness: materialOverride.metalness ?? 0.8,
+          roughness: materialOverride.roughness ?? 0.3,
+          envMapIntensity: 1.5,
+          transparent: true,
+          opacity: 0,
+        });
+      }
       const m = mat.clone();
       m.transparent = true;
       m.opacity = 0;
       return m;
     });
-    child.material = isArray ? clonedMats : clonedMats[0];
+    child.material = isArray ? newMats : newMats[0];
     child.visible = false;
-    clonedMats.forEach((m) => meshes.push({ material: m, mesh: child }));
+    newMats.forEach((m) => meshes.push({ material: m, mesh: child }));
   });
 
-  missileRig.meshes = meshes;
-  missileRig.ready = true;
+  return meshes;
 }
 
-function Jet() {
+function Jet({ jet }) {
   const ref = useRef();
-  const { scene } = useGLTF("/models/f22.glb");
+  const { scene } = useGLTF(jet.modelPath);
 
   useEffect(() => {
     jetRig.ready = false;
-    buildRig(scene);
-  }, [scene]);
+    buildRig(scene, jet);
+  }, [scene, jet]);
 
   useFrame((state, delta) => {
-    const swapFactor = Math.max(engineSwap.factor, missileSwap.factor);
+    const factors = Object.values(swapFactors).map((s) => s.factor);
+    const swapFactor = factors.length ? Math.max(...factors) : 0;
 
     if (ref.current) {
       ref.current.rotation.y += delta * 0.03; // slow cinematic idle drift
@@ -256,12 +200,13 @@ function Jet() {
     }
 
     if (!jetRig.ready) return;
-    const p = scrollState.progress * (FOCUS.length - 1);
-    const i = Math.min(Math.floor(p), FOCUS.length - 2);
+    const focus = jet.focus;
+    const p = scrollState.progress * (focus.length - 1);
+    const i = Math.min(Math.floor(p), focus.length - 2);
     const f = p - i;
-    const focusA = FOCUS[i];
-    const focusB = FOCUS[i + 1];
-    const jetVisibility = 1 - swapFactor; // crossfade out during the propulsion/armament swaps
+    const focusA = focus[i];
+    const focusB = focus[i + 1];
+    const jetVisibility = 1 - swapFactor; // crossfade out during a swap
 
     for (const entry of jetRig.meshes) {
       const target = THREE.MathUtils.lerp(focusA[entry.group], focusB[entry.group], f);
@@ -276,50 +221,56 @@ function Jet() {
   return <primitive ref={ref} object={scene} />;
 }
 
-function Engine() {
-  const groupRef = useRef(); // tracks the on-screen position (the propulsion look-at point)
+function SwapModel({ swap }) {
+  const groupRef = useRef(); // tracks the on-screen position (the section's look-at point)
   const spinRef = useRef(); // scaled + spun independently of the position tracking above
-  const { scene } = useGLTF("/models/engine.glb");
+  const { scene } = useGLTF(swap.modelPath);
 
   useEffect(() => {
-    engineRig.ready = false;
-    buildEngineMaterials(scene);
+    // Reset fresh on every mount — including a leftover crossfade factor
+    // from a previously displayed jet — so nothing flashes stale state.
+    swapFactors[swap.id] = { factor: 0 };
+    const swapRig = { ready: false, meshes: [], nativeRadius: 1, worldRadius: 0 };
+    swapRigs[swap.id] = swapRig;
 
-    // Center on the engine's own geometry immediately — this only reads the
-    // engine's own bounding box, so it can never race against the jet's load.
+    swapRig.meshes = buildSwapMaterials(scene, swap.materialOverride);
+
+    // Center on the swap model's own geometry immediately — this only reads
+    // its own bounding box, so it can never race against the jet's load.
     scene.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(scene);
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
     scene.position.sub(center);
-    engineRig.nativeRadius = Math.max(size.length() * 0.5, 0.001);
-
-    engineRig.ready = true;
-  }, [scene]);
+    swapRig.nativeRadius = Math.max(size.length() * 0.5, 0.001);
+    swapRig.ready = true;
+  }, [scene, swap]);
 
   useFrame((state, delta) => {
-    if (!engineRig.ready || !groupRef.current || !spinRef.current) return;
+    const swapRig = swapRigs[swap.id];
+    if (!swapRig?.ready || !groupRef.current || !spinRef.current) return;
 
     // Re-derive scale from the jet's radius every frame (rather than once)
     // so a jetRig that isn't ready yet on the very first frames self-corrects
     // instead of permanently locking in a bad early value.
-    const jetRadius = jetRig.ready ? jetRig.radius : engineRig.nativeRadius;
+    const jetRadius = jetRig.ready ? jetRig.radius : swapRig.nativeRadius;
     const worldRadius = jetRadius * SWAP_SCALE_FACTOR;
-    spinRef.current.scale.setScalar(worldRadius / engineRig.nativeRadius);
-    engineRig.worldRadius = worldRadius;
+    spinRef.current.scale.setScalar(worldRadius / swapRig.nativeRadius);
+    swapRig.worldRadius = worldRadius;
 
-    const factor = engineSwap.factor;
+    const factor = swapFactors[swap.id]?.factor ?? 0;
     const visible = factor > 0.015;
     groupRef.current.visible = visible;
 
-    if (jetRig.ready && jetRig.sections[3]) {
-      groupRef.current.position.lerp(jetRig.sections[3].lookAt, 0.08);
+    const section = jetRig.sections[swap.sectionIndex];
+    if (jetRig.ready && section) {
+      groupRef.current.position.lerp(section.lookAt, 0.08);
     }
     if (visible) {
       spinRef.current.rotation.y += delta * 0.15; // slow idle spin while on display
     }
 
-    for (const entry of engineRig.meshes) {
+    for (const entry of swapRig.meshes) {
       entry.material.opacity = factor;
       entry.mesh.visible = visible;
     }
@@ -334,88 +285,25 @@ function Engine() {
   );
 }
 
-function Missile() {
-  const groupRef = useRef(); // tracks the on-screen position (the armament look-at point)
-  const spinRef = useRef(); // scaled + spun independently of the position tracking above
-  const { scene } = useGLTF("/models/missile.glb");
-
-  useEffect(() => {
-    missileRig.ready = false;
-    buildMissileMaterials(scene);
-
-    // Center on the missile's own geometry immediately — this only reads
-    // the missile's own bounding box, so it can never race against the jet's load.
-    scene.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(scene);
-    const center = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    scene.position.sub(center);
-    missileRig.nativeRadius = Math.max(size.length() * 0.5, 0.001);
-
-    missileRig.ready = true;
-  }, [scene]);
-
-  useFrame((state, delta) => {
-    if (!missileRig.ready || !groupRef.current || !spinRef.current) return;
-
-    // Re-derive scale from the jet's radius every frame (rather than once)
-    // so a jetRig that isn't ready yet on the very first frames self-corrects
-    // instead of permanently locking in a bad early value.
-    const jetRadius = jetRig.ready ? jetRig.radius : missileRig.nativeRadius;
-    const worldRadius = jetRadius * SWAP_SCALE_FACTOR;
-    spinRef.current.scale.setScalar(worldRadius / missileRig.nativeRadius);
-    missileRig.worldRadius = worldRadius;
-
-    const factor = missileSwap.factor;
-    const visible = factor > 0.015;
-    groupRef.current.visible = visible;
-
-    if (jetRig.ready && jetRig.sections[4]) {
-      groupRef.current.position.lerp(jetRig.sections[4].lookAt, 0.08);
-    }
-    if (visible) {
-      spinRef.current.rotation.y += delta * 0.15; // slow idle spin while on display
-    }
-
-    for (const entry of missileRig.meshes) {
-      entry.material.opacity = factor;
-      entry.mesh.visible = visible;
-    }
-  });
-
-  return (
-    <group ref={groupRef}>
-      <group ref={spinRef}>
-        <primitive object={scene} />
-      </group>
-    </group>
-  );
-}
-
-function SwapDriver() {
+function SwapDriver({ jet }) {
   useFrame(() => {
-    const engineTarget = computeSwapFactor(
-      scrollState.progress,
-      PROP_FADE_IN_START,
-      PROP_FADE_IN_END,
-      PROP_FADE_OUT_START,
-      PROP_FADE_OUT_END
-    );
-    engineSwap.factor += (engineTarget - engineSwap.factor) * 0.06;
-
-    const missileTarget = computeSwapFactor(
-      scrollState.progress,
-      ARM_FADE_IN_START,
-      ARM_FADE_IN_END,
-      ARM_FADE_OUT_START,
-      ARM_FADE_OUT_END
-    );
-    missileSwap.factor += (missileTarget - missileSwap.factor) * 0.06;
+    jet.swaps.forEach((swap) => {
+      const state = swapFactors[swap.id];
+      if (!state) return;
+      const target = computeSwapFactor(
+        scrollState.progress,
+        swap.fadeIn[0],
+        swap.fadeIn[1],
+        swap.fadeOut[0],
+        swap.fadeOut[1]
+      );
+      state.factor += (target - state.factor) * 0.06;
+    });
   });
   return null;
 }
 
-function CameraRig() {
+function CameraRig({ jet }) {
   const { camera } = useThree();
   const lookAt = useRef(new THREE.Vector3());
   const initialized = useRef(false);
@@ -442,33 +330,26 @@ function CameraRig() {
     // swap window, which would carry the swapped-in model (fixed in place)
     // off frame. Blend the camera toward a pose locked onto whichever model
     // is currently on display, proportional to its visibility — steady and
-    // centered at full display, seamless orbit otherwise. The two windows
-    // never overlap, so at most one of these blends is ever active.
+    // centered at full display, seamless orbit otherwise. Swap windows never
+    // overlap, so at most one of these blends is ever active.
     let targetPos = orbitPos.clone();
     let targetLook = orbitLook.clone();
     const fitDenom = Math.sin(THREE.MathUtils.degToRad(CAMERA_FOV) / 2);
 
-    const propulsionSection = sections[3];
-    if (propulsionSection && engineSwap.factor > 0) {
-      const engineFitRadius = engineRig.worldRadius
-        ? (engineRig.worldRadius / fitDenom) * ENGINE_FIT_MARGIN
-        : propulsionSection.radius;
-      const frozenLook = propulsionSection.lookAt;
-      const frozenPos = orbitPosition(frozenLook, engineFitRadius, propulsionSection.theta, propulsionSection.phi);
-      targetPos.lerp(frozenPos, engineSwap.factor);
-      targetLook.lerp(frozenLook, engineSwap.factor);
-    }
-
-    const armamentSection = sections[4];
-    if (armamentSection && missileSwap.factor > 0) {
-      const missileFitRadius = missileRig.worldRadius
-        ? (missileRig.worldRadius / fitDenom) * MISSILE_FIT_MARGIN
-        : armamentSection.radius;
-      const frozenLook = armamentSection.lookAt;
-      const frozenPos = orbitPosition(frozenLook, missileFitRadius, armamentSection.theta, armamentSection.phi);
-      targetPos.lerp(frozenPos, missileSwap.factor);
-      targetLook.lerp(frozenLook, missileSwap.factor);
-    }
+    jet.swaps.forEach((swap) => {
+      const factor = swapFactors[swap.id]?.factor ?? 0;
+      if (factor <= 0) return;
+      const section = sections[swap.sectionIndex];
+      if (!section) return;
+      const swapRig = swapRigs[swap.id];
+      const fitRadius = swapRig?.worldRadius
+        ? (swapRig.worldRadius / fitDenom) * (swap.fitMargin ?? 1.1)
+        : section.radius;
+      const frozenLook = section.lookAt;
+      const frozenPos = orbitPosition(frozenLook, fitRadius, section.theta, section.phi);
+      targetPos.lerp(frozenPos, factor);
+      targetLook.lerp(frozenLook, factor);
+    });
 
     if (!initialized.current) {
       camera.position.copy(targetPos);
@@ -501,25 +382,25 @@ function Loader() {
 }
 
 function ScrollHook() {
-  const ref = useRef(false);
-  if (typeof window !== "undefined" && !ref.current) {
-    ref.current = true;
-    requestAnimationFrame(() => {
-      ScrollTrigger.create({
-        trigger: "#scroll-container",
-        start: "top top",
-        end: "bottom bottom",
-        scrub: true,
-        onUpdate: (self) => {
-          scrollState.progress = self.progress;
-        },
-      });
+  useEffect(() => {
+    scrollState.progress = 0;
+    const trigger = ScrollTrigger.create({
+      trigger: "#scroll-container",
+      start: "top top",
+      end: "bottom bottom",
+      scrub: true,
+      onUpdate: (self) => {
+        scrollState.progress = self.progress;
+      },
     });
-  }
+    ScrollTrigger.refresh();
+    return () => trigger.kill();
+  }, []);
+
   return null;
 }
 
-export default function HeroScene() {
+export default function HeroScene({ jet }) {
   return (
     <div className="fixed inset-0">
       <Canvas dpr={[1, 2]} camera={{ position: [0, 2, 10], fov: CAMERA_FOV }}>
@@ -527,11 +408,12 @@ export default function HeroScene() {
           <ambientLight intensity={0.5} />
           <directionalLight position={[5, 5, 5]} intensity={1.3} />
           <directionalLight position={[-5, 3, -5]} intensity={0.7} color="#ee2c3c" />
-          <Jet />
-          <Engine />
-          <Missile />
-          <SwapDriver />
-          <CameraRig />
+          <Jet jet={jet} />
+          {jet.swaps.map((swap) => (
+            <SwapModel key={swap.id} swap={swap} />
+          ))}
+          <SwapDriver jet={jet} />
+          <CameraRig jet={jet} />
           <Environment preset="city" />
         </Suspense>
       </Canvas>
@@ -541,5 +423,8 @@ export default function HeroScene() {
 }
 
 useGLTF.preload("/models/f22.glb");
+useGLTF.preload("/models/rafale.glb");
 useGLTF.preload("/models/engine.glb");
 useGLTF.preload("/models/missile.glb");
+useGLTF.preload("/models/meteor.glb");
+useGLTF.preload("/models/scalp.glb");

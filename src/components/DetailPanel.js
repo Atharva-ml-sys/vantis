@@ -3,48 +3,12 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const TABS = [
-  {
-    id: "overview",
-    label: "Overview",
-    heading: "Air Dominance, Defined",
-    body: "The Lockheed Martin F-22 Raptor is a fifth-generation stealth air-superiority fighter. Combining all-aspect stealth, supercruise, thrust-vectoring agility, and sensor fusion, it can see first, shoot first, and leave before it is ever detected — an undefeated benchmark since entering service in 2005.",
-    facts: [
-      ["First Flight", "1997"],
-      ["Entered Service", "2005"],
-      ["Crew", "1 (single seat)"],
-      ["Length", "62 ft"],
-    ],
-  },
-  {
-    id: "armament",
-    label: "Armament",
-    heading: "Silent, Then Lethal",
-    body: "All primary weapons ride in internal bays to preserve the Raptor's stealth profile — no external stores to betray it on radar. Bay doors open only for the split second it takes to fire.",
-    facts: [
-      ["Internal Gun", "M61A2 20mm (480 rds)"],
-      ["Air-to-Air", "6× AIM-120 AMRAAM"],
-      ["Short-Range", "2× AIM-9 Sidewinder"],
-      ["Strike Option", "2× GBU-32 JDAM"],
-    ],
-  },
-  {
-    id: "systems",
-    label: "Systems",
-    heading: "The Sensor Advantage",
-    body: "The AN/APG-77 AESA radar detects, tracks, and engages multiple targets at long range with a low probability of intercept. Fused avionics present the pilot with one clear tactical picture, enabling first-look, first-kill engagements.",
-    facts: [
-      ["Radar", "AN/APG-77 AESA"],
-      ["Engines", "2× P&W F119-PW-100"],
-      ["Thrust (each)", "35,000 lb"],
-      ["Thrust Vectoring", "±20° pitch"],
-    ],
-  },
-];
-
-export default function DetailPanel({ open, onClose }) {
-  const [activeTab, setActiveTab] = useState("overview");
-  const tab = TABS.find((t) => t.id === activeTab);
+// DetailPanel lives inside the hero subtree, which page.js keys by jet id —
+// so a jet switch remounts this component fresh and activeTab naturally
+// resets to the new dossier's first tab.
+export default function DetailPanel({ open, onClose, dossier }) {
+  const [activeTab, setActiveTab] = useState(dossier.tabs[0].id);
+  const tab = dossier.tabs.find((t) => t.id === activeTab) ?? dossier.tabs[0];
 
   return (
     <AnimatePresence>
@@ -84,7 +48,7 @@ export default function DetailPanel({ open, onClose }) {
 
               {/* Title */}
               <p className="font-body text-vantis-red text-xs tracking-[0.3em] uppercase mb-3">
-                F-22 Raptor · Full Dossier
+                {dossier.title}
               </p>
               <h2 className="font-display font-bold text-vantis-white text-4xl md:text-5xl tracking-tight mb-10">
                 Specifications
@@ -92,7 +56,7 @@ export default function DetailPanel({ open, onClose }) {
 
               {/* Tabs */}
               <div className="flex gap-6 border-b border-vantis-faint mb-8">
-                {TABS.map((t) => (
+                {dossier.tabs.map((t) => (
                   <button
                     key={t.id}
                     onClick={() => setActiveTab(t.id)}

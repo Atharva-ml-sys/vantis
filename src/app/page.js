@@ -4,29 +4,54 @@ import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import EnterScreen from "@/components/EnterScreen";
 import IntroVideo from "@/components/IntroVideo";
+import FleetSelect from "@/components/FleetSelect";
 import HeroScene from "@/components/HeroScene";
 import ScrollSections from "@/components/ScrollSections";
 import SmoothScroll from "@/components/SmoothScroll";
 import SpecCounters from "@/components/SpecCounters";
 import DetailPanel from "@/components/DetailPanel";
 import EngineTest from "@/components/EngineTest";
+import { JETS, getJet } from "@/data/jets";
 
 export default function Home() {
   const [stage, setStage] = useState("enter");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [selectedJetId, setSelectedJetId] = useState(null);
 
   // TEMP: engine quality test — set to false to restore normal site
   const SHOW_ENGINE_TEST = false;
 
   useEffect(() => {
     if (stage === "transition") {
-      const timer = setTimeout(() => setStage("hero"), 700);
+      const timer = setTimeout(() => setStage(selectedJetId ? "hero" : "fleet"), 700);
       return () => clearTimeout(timer);
     }
-  }, [stage]);
+  }, [stage, selectedJetId]);
 
   if (SHOW_ENGINE_TEST) {
     return <EngineTest />;
+  }
+
+  const jet = selectedJetId ? getJet(selectedJetId) : null;
+
+  function handleSelectJet(id) {
+    setPanelOpen(false);
+    if (typeof window !== "undefined") window.scrollTo(0, 0);
+    setSelectedJetId(id);
+    setStage("transition");
+  }
+
+  function handleBackToFleet() {
+    setPanelOpen(false);
+    if (typeof window !== "undefined") window.scrollTo(0, 0);
+    setSelectedJetId(null);
+    setStage("fleet");
+  }
+
+  function handleRestart() {
+    setPanelOpen(false);
+    setSelectedJetId(null);
+    setStage("enter");
   }
 
   return (
@@ -56,23 +81,43 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* Hero + scroll experience — mounts once we reach hero stage */}
-      {stage === "hero" && (
+      {/* Fleet selector — pick a jet to enter its scroll experience */}
+      {stage === "fleet" && (
         <motion.div
+          key="fleet"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.8, ease: "easeOut" }}
+        >
+          <FleetSelect jets={JETS} onSelect={handleSelectJet} />
+        </motion.div>
+      )}
+
+      {/* Hero + scroll experience — mounts once we reach hero stage. Keyed
+          by jet id so switching jets forces a full clean remount (fresh
+          Lenis instance, fresh R3F rig, fresh ScrollTrigger) instead of
+          leaking state from the previous jet. */}
+      {stage === "hero" && jet && (
+        <motion.div
+          key={jet.id}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 1.2, ease: "easeOut" }}
         >
           <SmoothScroll>
             {/* Fixed 3D background */}
-            <HeroScene />
+            <HeroScene jet={jet} />
 
             {/* Scrollable text sections that drive the camera */}
-            <ScrollSections />
+            <ScrollSections sections={jet.sections} />
 
             {/* Performance specs — count-up numbers */}
             <div className="relative z-10 bg-vantis-black">
-              <SpecCounters onOpenPanel={() => setPanelOpen(true)} />
+              <SpecCounters
+                specs={jet.specs}
+                sectionNumber={jet.sections.length}
+                onOpenPanel={() => setPanelOpen(true)}
+              />
             </div>
 
             {/* Persistent meta-bar */}
@@ -85,19 +130,27 @@ export default function Home() {
                   </span>
                 </div>
                 <p className="hidden md:block font-body text-vantis-light-grey text-sm tracking-wide">
-                  Lockheed Martin · USAF
+                  {jet.manufacturer}
                 </p>
-                <button
-                  onClick={() => setStage("enter")}
-                  className="font-body text-vantis-grey text-xs tracking-[0.2em] uppercase hover:text-vantis-red transition-colors"
-                >
-                  ↺ Restart
-                </button>
+                <div className="flex items-center gap-5">
+                  <button
+                    onClick={handleBackToFleet}
+                    className="font-body text-vantis-grey text-xs tracking-[0.2em] uppercase hover:text-vantis-red transition-colors"
+                  >
+                    ← Fleet
+                  </button>
+                  <button
+                    onClick={handleRestart}
+                    className="hidden md:block font-body text-vantis-grey text-xs tracking-[0.2em] uppercase hover:text-vantis-red transition-colors"
+                  >
+                    ↺ Restart
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Full dossier side panel */}
-            <DetailPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
+            <DetailPanel open={panelOpen} onClose={() => setPanelOpen(false)} dossier={jet.dossier} />
           </SmoothScroll>
         </motion.div>
       )}
