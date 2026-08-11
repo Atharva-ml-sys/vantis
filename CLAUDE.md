@@ -44,14 +44,28 @@ Next.js 15 (App Router, JS — no TypeScript, no Turbopack) · Tailwind v4 · Re
 Sketchfab creator **bohmerang** — F-22, Rafale (M), Su-57. glTF format. Personal-use license → credit in README.
 
 ## Roadmap (8 phases)
-- [x] **Phase 0** — Scaffold & Brand (tokens, fonts, libraries) ✅ DONE
-- [ ] **Phase 1** — Enter screen + intro video
-- [ ] **Phase 2** — Hero jet (3D load, camera drift, wordmark)
-- [ ] **Phase 3** — Scroll part-reveals (CORE)
-- [ ] **Phase 4** — Spec counters + detail panel
-- [ ] **Phase 5** — Fleet selector (3 jets)
+- [x] **Phase 0** — Scaffold & Brand ✅
+- [x] **Phase 1** — Enter screen + intro video ✅
+- [x] **Phase 2** — Hero jet (3D F-22 load) ✅
+- [x] **Phase 3** — Scroll part-reveals (camera orbit + part isolation) ✅
+- [ ] **Phase 4** — Spec counters + detail panel  ← CURRENT
+- [ ] **Phase 5** — Fleet selector (Rafale + Su-57)
 - [ ] **Phase 6** — Audio, polish, performance
 - [ ] **Phase 7** — Deploy & document
+
+## IMPORTANT — Phase 5 model sourcing rule
+For the next two jets (Rafale, Su-57): source GENUINELY high-detail models with truly
+separate, well-named components — VERIFIED BEFORE DOWNLOAD. Check the part list AND close-up
+renders first. The F-22 model was too low-detail for a true exploded part-reveal; don't repeat
+that. These detailed jets are intended to become the hero, with the F-22 reordered after them.
+
+## Current state (Phase 3 done)
+- Full flow works: enter → video → hero → scroll.
+- HeroScene.js: R3F canvas, camera orbits in spherical coords per section, part isolation
+  (named meshes grouped, materials cloned, focused part bright / rest dimmed), all damped.
+- ScrollSections.js: 5 editorial sections with accurate F-22 copy.
+- SmoothScroll.js: Lenis + GSAP ScrollTrigger synced.
+- Model: public/models/f22.glb (1k, ~7MB, low-detail — camera-focus reveal only).
 
 ## Status
 Phase 0 complete. Foundation verified (VANTIS branded test page renders correctly).

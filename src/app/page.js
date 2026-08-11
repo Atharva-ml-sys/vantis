@@ -7,9 +7,12 @@ import IntroVideo from "@/components/IntroVideo";
 import HeroScene from "@/components/HeroScene";
 import ScrollSections from "@/components/ScrollSections";
 import SmoothScroll from "@/components/SmoothScroll";
+import SpecCounters from "@/components/SpecCounters";
+import DetailPanel from "@/components/DetailPanel";
 
 export default function Home() {
   const [stage, setStage] = useState("enter");
+  const [panelOpen, setPanelOpen] = useState(false);
 
   useEffect(() => {
     if (stage === "transition") {
@@ -59,6 +62,11 @@ export default function Home() {
             {/* Scrollable text sections that drive the camera */}
             <ScrollSections />
 
+            {/* Performance specs — count-up numbers */}
+            <div className="relative z-10 bg-vantis-black">
+              <SpecCounters onOpenPanel={() => setPanelOpen(true)} />
+            </div>
+
             {/* Persistent meta-bar */}
             <div className="fixed bottom-0 left-0 w-full z-20 border-t border-vantis-faint bg-vantis-black/40 backdrop-blur-sm">
               <div className="flex items-center justify-between px-8 md:px-16 py-5">
@@ -79,6 +87,9 @@ export default function Home() {
                 </button>
               </div>
             </div>
+
+            {/* Full dossier side panel */}
+            <DetailPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
           </SmoothScroll>
         </motion.div>
       )}
