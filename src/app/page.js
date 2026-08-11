@@ -9,10 +9,14 @@ import ScrollSections from "@/components/ScrollSections";
 import SmoothScroll from "@/components/SmoothScroll";
 import SpecCounters from "@/components/SpecCounters";
 import DetailPanel from "@/components/DetailPanel";
+import EngineTest from "@/components/EngineTest";
 
 export default function Home() {
   const [stage, setStage] = useState("enter");
   const [panelOpen, setPanelOpen] = useState(false);
+
+  // TEMP: engine quality test — set to false to restore normal site
+  const SHOW_ENGINE_TEST = false;
 
   useEffect(() => {
     if (stage === "transition") {
@@ -20,6 +24,10 @@ export default function Home() {
       return () => clearTimeout(timer);
     }
   }, [stage]);
+
+  if (SHOW_ENGINE_TEST) {
+    return <EngineTest />;
+  }
 
   return (
     <main className="relative w-full bg-vantis-black">
