@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import EnterScreen from "@/components/EnterScreen";
+import BrandMark from "@/components/BrandMark";
 import IntroVideo from "@/components/IntroVideo";
 import FleetSelect from "@/components/FleetSelect";
 import HeroScene from "@/components/HeroScene";
@@ -11,7 +12,9 @@ import SmoothScroll from "@/components/SmoothScroll";
 import SpecCounters from "@/components/SpecCounters";
 import DetailPanel from "@/components/DetailPanel";
 import EngineTest from "@/components/EngineTest";
+import MuteToggle from "@/components/MuteToggle";
 import { JETS, getJet } from "@/data/jets";
+import { setSceneActive, unlockAudio } from "@/lib/audio";
 
 export default function Home() {
   const [stage, setStage] = useState("enter");
@@ -27,6 +30,13 @@ export default function Home() {
       return () => clearTimeout(timer);
     }
   }, [stage, selectedJetId]);
+
+  // Ambient + swap sounds are only ever audible during the jet hero/scroll
+  // experience — never on the enter screen, intro video (its own audio),
+  // or fleet select.
+  useEffect(() => {
+    setSceneActive(stage === "hero");
+  }, [stage]);
 
   if (SHOW_ENGINE_TEST) {
     return <EngineTest />;
@@ -56,10 +66,23 @@ export default function Home() {
 
   return (
     <main className="relative w-full bg-vantis-black">
+      <MuteToggle />
+      {(stage === "fleet" || stage === "hero") && (
+        <BrandMark onClick={handleBackToFleet} />
+      )}
+
       <AnimatePresence mode="wait">
         {stage === "enter" && (
           <div key="enter" className="fixed inset-0 z-50">
-            <EnterScreen onLaunch={() => setStage("video")} />
+            <EnterScreen
+              onLaunch={() => {
+                // Launching is the very first guaranteed user gesture in the
+                // app — unlock playback now so later unmuting never fights
+                // the browser's autoplay policy.
+                unlockAudio();
+                setStage("video");
+              }}
+            />
           </div>
         )}
 

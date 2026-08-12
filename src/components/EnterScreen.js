@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { motion } from "framer-motion";
+import logo from "../../public/brand/logo.png";
 
 export default function EnterScreen({ onLaunch }) {
   return (
@@ -23,23 +25,18 @@ export default function EnterScreen({ onLaunch }) {
 
       {/* Center content */}
       <div className="relative flex flex-col items-center">
-        <motion.p
+        <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3, duration: 0.8 }}
-          className="font-body text-vantis-red text-xs md:text-sm tracking-[0.4em] mb-8 uppercase"
+          transition={{ delay: 0.3, duration: 1 }}
         >
-          Project 06 — Airforce
-        </motion.p>
-
-        <motion.h1
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5, duration: 1 }}
-          className="font-display font-bold text-vantis-white text-7xl md:text-9xl tracking-tighter leading-none"
-        >
-          VANTIS
-        </motion.h1>
+          <Image
+            src={logo}
+            alt="Vantis — Air Force"
+            priority
+            className="w-40 h-40 md:w-56 md:h-56 object-contain"
+          />
+        </motion.div>
 
         <motion.div
           initial={{ opacity: 0 }}

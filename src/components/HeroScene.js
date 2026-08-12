@@ -26,6 +26,13 @@ const jetRig = { ready: false, meshes: [], sections: [], radius: 1 };
 const swapFactors = {}; // id -> { factor }
 const swapRigs = {}; // id -> { ready, meshes, nativeRadius, worldRadius }
 
+// Read-only window into the current jet's live swap crossfade — e.g. the
+// audio manager polls this to fade engine/missile sound in sync with the
+// same 3D swap it's tied to, without needing its own copy of scroll state.
+export function getSwapFactor(id) {
+  return swapFactors[id]?.factor ?? 0;
+}
+
 function computeSwapFactor(progress, inStart, inEnd, outStart, outEnd) {
   const rise = THREE.MathUtils.smoothstep(progress, inStart, inEnd);
   const fall = 1 - THREE.MathUtils.smoothstep(progress, outStart, outEnd);
@@ -254,6 +261,17 @@ function SwapModel({ swap }) {
     scene.position.sub(center);
     swapRig.nativeRadius = Math.max(size.length() * 0.5, 0.001);
     swapRig.ready = true;
+
+    // Different jets use different swap ids (e.g. F-22's "missile" vs
+    // Rafale's "meteor"), so without this cleanup a ex-jet's id lingers in
+    // these shared objects forever after switching — corrupting the next
+    // jet's max-of-all-swap-factors visibility check, and (now that audio
+    // reads these same factors) potentially triggering a sound for a swap
+    // that isn't even part of the current jet.
+    return () => {
+      delete swapFactors[swap.id];
+      delete swapRigs[swap.id];
+    };
   }, [scene, swap]);
 
   useFrame((state, delta) => {

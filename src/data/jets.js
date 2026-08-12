@@ -11,7 +11,7 @@ export const JETS = [
     manufacturer: "Lockheed Martin · USAF",
     tagline: "Air Superiority · Fifth Generation",
     fleetDesc:
-      "The benchmark of air dominance. A fifth-generation stealth fighter that sees first, shoots first, and leaves before it is ever detected.",
+      "Fifth-generation stealth. Sees first, shoots first, leaves undetected.",
     modelPath: "/models/f22.glb",
 
     // No override — the F-22 glb ships with its own baked textures.
@@ -84,28 +84,28 @@ export const JETS = [
         label: "01 — Airframe & Stealth",
         title: "Invisible\nby Design",
         desc: "Faceted, planform-aligned shaping and radar-absorbent materials give the Raptor an exceptionally low radar cross-section from every angle.",
-        align: "left",
+        align: "right",
       },
       {
         id: "cockpit",
         label: "02 — Cockpit & Avionics",
         title: "Total\nAwareness",
         desc: "A glass cockpit fused with the AN/APG-77 radar detects, tracks, and engages multiple targets at long range — one clear tactical picture.",
-        align: "right",
+        align: "left",
       },
       {
         id: "propulsion",
         label: "03 — Propulsion",
         title: "Supercruise\nPower",
         desc: "Two Pratt & Whitney F119 turbofans in the 35,000-lb-thrust class sustain supersonic flight without afterburner — up to Mach 1.8.",
-        align: "left",
+        align: "right",
       },
       {
         id: "armament",
         label: "04 — Armament",
         title: "Silent,\nThen Lethal",
         desc: "All primary weapons ride in internal bays to preserve the Raptor's stealth profile — six AIM-120 AMRAAM and two AIM-9 Sidewinder, released in the split second it takes to fire.",
-        align: "right",
+        align: "left",
       },
       {
         id: "gear",
@@ -174,7 +174,7 @@ export const JETS = [
     manufacturer: "Dassault Aviation · Marine Nationale",
     tagline: "Omnirole · 4.5 Generation",
     fleetDesc:
-      "France's do-it-all fighter — air superiority, deep strike, and reconnaissance from a single canard-delta airframe that adapts role to role, sortie to sortie.",
+      "France's do-it-all fighter — air superiority, strike, and recon in one airframe.",
     modelPath: "/models/rafale.glb",
 
     // The source glb ships with a plain white default material — replace
@@ -274,42 +274,42 @@ export const JETS = [
         label: "01 — Airframe & Aerodynamics",
         title: "Canard\nDelta",
         desc: "A close-coupled canard-delta layout and extensive composite structure give the Rafale exceptional agility across the flight envelope, plus a reduced radar signature from key aspects.",
-        align: "left",
+        align: "right",
       },
       {
         id: "cockpit",
         label: "02 — Cockpit & Avionics",
         title: "Fused\nPicture",
         desc: "The RBE2 active electronically scanned array radar and Spectra electronic-warfare suite feed a glass cockpit that fuses sensor data into a single tactical picture for the pilot.",
-        align: "right",
+        align: "left",
       },
       {
         id: "propulsion",
         label: "03 — Propulsion",
         title: "Twin\nSafran",
         desc: "Two Safran M88 turbofans deliver roughly 11,250 lb dry and 17,000 lb thrust each with afterburner — enough for sustained high-alpha maneuvering and short-field takeoffs.",
-        align: "left",
+        align: "right",
       },
       {
         id: "armament",
         label: "04 — Armament",
         title: "Beyond\nVisual Range",
         desc: "MICA and Meteor missiles cover the full air-to-air spectrum — infrared close-in kills to beyond-visual-range intercepts guided by an active radar seeker with a no-escape zone stretching past 100 km.",
-        align: "right",
+        align: "left",
       },
       {
         id: "deepStrike",
         label: "05 — Deep Strike",
         title: "Deep\nStrike",
         desc: "The SCALP-EG cruise missile gives the Rafale a 250-plus km stand-off strike reach against high-value fixed targets — launched low, fast, and terrain-hugging.",
-        align: "left",
+        align: "right",
       },
       {
         id: "gear",
         label: "06 — Landing Systems",
         title: "Built\nfor Steel",
         desc: "Reinforced, carrier-rated landing gear on the Rafale M withstands the high sink rates of arrested landings, folding away cleanly once airborne.",
-        align: "right",
+        align: "left",
       },
     ],
 
@@ -370,7 +370,7 @@ export const JETS = [
     manufacturer: "Lockheed · USAF",
     tagline: "Reconnaissance · Mach 3+",
     fleetDesc:
-      "The fastest air-breathing manned aircraft ever built — it outran everything that was ever fired at it, including surface-to-air missiles.",
+      "The fastest air-breathing aircraft ever built — it outran everything fired at it.",
     modelPath: "/models/sr71.glb",
 
     // No full override — the sr71.glb ships with authentic, already-good
@@ -455,28 +455,28 @@ export const JETS = [
         label: "01 — Airframe & Materials",
         title: "Titanium\nSkin",
         desc: "Built from roughly 85% titanium to survive the friction heat of sustained Mach 3+ flight — the skin glowed cherry-red and the airframe itself grew several inches longer in the air.",
-        align: "left",
+        align: "right",
       },
       {
         id: "propulsion",
         label: "02 — Propulsion",
         title: "J58\nHybrid",
         desc: "Two Pratt & Whitney J58 turbo-ramjets morphed into ramjets at high Mach, sustaining Mach 3.2-plus at the edge of the atmosphere.",
-        align: "right",
+        align: "left",
       },
       {
         id: "flightCrew",
         label: "03 — Flight Crew",
         title: "Edge of\nSpace",
         desc: "Crews flew so high — above 85,000 ft — that they wore full pressure suits like astronauts, and could see the curvature of the Earth from the cockpit.",
-        align: "left",
+        align: "right",
       },
       {
         id: "sensors",
         label: "04 — Sensors",
         title: "Silent\nWatch",
         desc: "High-resolution reconnaissance cameras and sensors imaged vast swaths of territory from the edge of space — faster and higher than any interceptor could ever reach.",
-        align: "right",
+        align: "left",
       },
     ],
 
