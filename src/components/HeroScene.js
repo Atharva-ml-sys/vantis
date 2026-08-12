@@ -55,7 +55,7 @@ function groupNameFor(meshName, partGroups) {
 }
 
 function buildRig(scene, jet) {
-  const { partGroups, materialOverride, cameraPoses } = jet;
+  const { partGroups, materialOverride, materialTint, cameraPoses } = jet;
   scene.updateMatrixWorld(true);
 
   const meshes = [];
@@ -76,7 +76,11 @@ function buildRig(scene, jet) {
 
     // Either force a uniform premium finish (for models that ship without
     // their own textures) or clone the model's own materials per-mesh so
-    // dimming one part never affects another mesh sharing a material.
+    // dimming one part never affects another mesh sharing a material. A
+    // `materialTint` (no full override) keeps every texture map — including
+    // authentic markings — and just multiplies the base color and nudges
+    // metalness/roughness, for a jet that already has good textures but
+    // wants a slightly darker, more reflective cinematic finish.
     const clonedMats = originalMats.map((mat) => {
       if (materialOverride) {
         return new THREE.MeshStandardMaterial({
@@ -89,6 +93,12 @@ function buildRig(scene, jet) {
       }
       const m = mat.clone();
       m.transparent = true;
+      if (materialTint) {
+        if (m.color) m.color.multiply(new THREE.Color(materialTint.color));
+        if (materialTint.metalness != null) m.metalness = materialTint.metalness;
+        if (materialTint.roughness != null) m.roughness = materialTint.roughness;
+        if (materialTint.envMapIntensity != null) m.envMapIntensity = materialTint.envMapIntensity;
+      }
       return m;
     });
     child.material = isArray ? clonedMats : clonedMats[0];
@@ -424,7 +434,9 @@ export default function HeroScene({ jet }) {
 
 useGLTF.preload("/models/f22.glb");
 useGLTF.preload("/models/rafale.glb");
+useGLTF.preload("/models/sr71.glb");
 useGLTF.preload("/models/engine.glb");
 useGLTF.preload("/models/missile.glb");
 useGLTF.preload("/models/meteor.glb");
 useGLTF.preload("/models/scalp.glb");
+useGLTF.preload("/models/helmet.glb");

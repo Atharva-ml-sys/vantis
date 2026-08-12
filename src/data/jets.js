@@ -363,6 +363,173 @@ export const JETS = [
       ],
     },
   },
+  {
+    id: "sr71",
+    name: "SR-71 Blackbird",
+    shortName: "SR-71",
+    manufacturer: "Lockheed · USAF",
+    tagline: "Reconnaissance · Mach 3+",
+    fleetDesc:
+      "The fastest air-breathing manned aircraft ever built — it outran everything that was ever fired at it, including surface-to-air missiles.",
+    modelPath: "/models/sr71.glb",
+
+    // No full override — the sr71.glb ships with authentic, already-good
+    // USAF textures (including the markings) that must stay. A tint just
+    // multiplies the existing color (darkening it slightly) and nudges
+    // metalness/roughness so the scene's red rim light catches on it,
+    // without touching the texture maps underneath.
+    materialOverride: null,
+    materialTint: { color: "#b3b3b6", metalness: 0.55, roughness: 0.4 },
+
+    // The sr71.glb has only generic node names (object_0, object_1, ...) —
+    // no reliable per-part tagging, so there's nothing to spotlight. Every
+    // section just frames the whole jet from a different angle instead
+    // (see `focus` and `cameraPoses` below).
+    partGroups: {
+      airframe: [],
+      cockpit: [],
+      landingGear: [],
+    },
+
+    // No part is ever tagged, so every row is identical — the jet simply
+    // stays fully lit in every section.
+    focus: [
+      { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
+      { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
+      { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
+      { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
+      { airframe: 1, cockpit: 1, landingGear: 1, other: 1 },
+    ],
+
+    // 5 bespoke full-jet framing shots (no named anchors to target, so
+    // every pose looks at the overall center — variety comes from the
+    // orbit angle and how tight the frame is).
+    cameraPoses: [
+      { theta: 0.5, phi: 1.15, radiusScale: 1.0, look: { anchor: "center", blend: 0 } },
+      { theta: 1.7, phi: 0.95, radiusScale: 0.92, look: { anchor: "center", blend: 0 } },
+      { theta: 2.9, phi: 1.1, radiusScale: 0.6, look: { anchor: "center", blend: 0 } },
+      { theta: 0.9, phi: 1.3, radiusScale: 0.5, look: { anchor: "center", blend: 0 } },
+      { theta: 4.3, phi: 1.6, radiusScale: 0.65, look: { anchor: "center", blend: 0 } },
+    ],
+
+    // 2 swaps across 5 sections (markers at i/4: propulsion 0.5, flight
+    // crew 0.75), same rise/hold/fall proportions as the other jets. The
+    // helmet is a compact, roughly spherical object — under the same
+    // fit-margin the other (elongated) swaps use, its bounding sphere
+    // fills the frame far more tightly, which is what "overfilled" in
+    // testing. A notably larger fitMargin pulls the camera back enough
+    // to frame it comfortably; the fit itself is otherwise the same
+    // deterministic bounding-box calculation everything else uses, so
+    // it's stable across reloads.
+    swaps: [
+      {
+        id: "engine",
+        modelPath: "/models/engine.glb",
+        sectionIndex: 2, // propulsion
+        fadeIn: [0.4, 0.4625],
+        fadeOut: [0.5375, 0.6],
+        fitMargin: 1.05,
+        materialOverride: { color: "#2e3136", metalness: 0.92, roughness: 0.28 },
+      },
+      {
+        id: "helmet",
+        modelPath: "/models/helmet.glb",
+        sectionIndex: 3, // flight crew
+        fadeIn: [0.65, 0.7125],
+        fadeOut: [0.7875, 0.85],
+        fitMargin: 1.75,
+        materialOverride: null, // keep the gold visor + carbon shell textures
+      },
+    ],
+
+    sections: [
+      {
+        id: "hero",
+        label: "Reconnaissance · Mach 3+",
+        title: "SR-71\nBLACKBIRD",
+        desc: "The fastest air-breathing manned aircraft ever built — it outran everything that was ever fired at it, including surface-to-air missiles.",
+        align: "left",
+      },
+      {
+        id: "airframe",
+        label: "01 — Airframe & Materials",
+        title: "Titanium\nSkin",
+        desc: "Built from roughly 85% titanium to survive the friction heat of sustained Mach 3+ flight — the skin glowed cherry-red and the airframe itself grew several inches longer in the air.",
+        align: "left",
+      },
+      {
+        id: "propulsion",
+        label: "02 — Propulsion",
+        title: "J58\nHybrid",
+        desc: "Two Pratt & Whitney J58 turbo-ramjets morphed into ramjets at high Mach, sustaining Mach 3.2-plus at the edge of the atmosphere.",
+        align: "right",
+      },
+      {
+        id: "flightCrew",
+        label: "03 — Flight Crew",
+        title: "Edge of\nSpace",
+        desc: "Crews flew so high — above 85,000 ft — that they wore full pressure suits like astronauts, and could see the curvature of the Earth from the cockpit.",
+        align: "left",
+      },
+      {
+        id: "sensors",
+        label: "04 — Sensors",
+        title: "Silent\nWatch",
+        desc: "High-resolution reconnaissance cameras and sensors imaged vast swaths of territory from the edge of space — faster and higher than any interceptor could ever reach.",
+        align: "right",
+      },
+    ],
+
+    specs: [
+      { label: "Max Speed", value: 3.3, suffix: " Mach", decimals: 1 },
+      { label: "Service Ceiling", value: 85000, suffix: " ft", decimals: 0 },
+      { label: "Range", value: 3200, suffix: " nmi", decimals: 0 },
+      { label: "First Flight", value: 1964, suffix: "", decimals: 0 },
+      { label: "Speed Record", value: 2193, suffix: " mph", decimals: 0 },
+    ],
+
+    dossier: {
+      title: "SR-71 Blackbird · Full Dossier",
+      tabs: [
+        {
+          id: "overview",
+          label: "Overview",
+          heading: "Too Fast To Catch",
+          body: "Born from Lockheed's Skunk Works under Kelly Johnson, the SR-71 Blackbird entered US Air Force service in 1966 as the ultimate strategic reconnaissance aircraft. Across more than three decades of service — retired in 1998 — no Blackbird was ever lost to enemy action; every surface-to-air missile ever fired at one simply couldn't catch it.",
+          facts: [
+            ["First Flight", "1964"],
+            ["Entered Service", "1966"],
+            ["Retired", "1998"],
+            ["Crew", "2 (pilot + RSO)"],
+          ],
+        },
+        {
+          id: "design",
+          label: "Design",
+          heading: "Built to Survive Its Own Speed",
+          body: "Sustained Mach 3+ flight heats the airframe past 300°C, so the SR-71 was built almost entirely from titanium — hard to machine, but the only metal that could take the heat. Its fuel doubled as a heat-sink coolant, and the fuselage panels were engineered with loose-fitting joints that leaked fuel on the ground and only sealed once the airframe expanded from heat at speed.",
+          facts: [
+            ["Airframe Material", "~85% titanium"],
+            ["Fuel", "JP-7 (also coolant)"],
+            ["Skin Temp at Mach 3+", "~300°C+"],
+            ["Fuselage", "Expands several inches in flight"],
+          ],
+        },
+        {
+          id: "records",
+          label: "Records",
+          heading: "Records That Still Stand",
+          body: "The SR-71 set speed and altitude records that remain unbroken for an air-breathing manned aircraft: a New York-to-London crossing in under two hours, and an absolute altitude record above 85,000 ft. It remains the fastest of its kind ever to fly.",
+          facts: [
+            ["Absolute Speed Record", "2,193 mph (Mach ~3.3)"],
+            ["Absolute Altitude Record", "85,069 ft"],
+            ["NY → London", "1h 54m 56s"],
+            ["Status", "Records still stand"],
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 export function getJet(id) {
