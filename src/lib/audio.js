@@ -4,7 +4,7 @@
 // here, so it naturally persists across jet switches (HeroScene remounts
 // entirely on jet change) without any extra plumbing.
 
-import { getSwapFactor } from "@/components/HeroScene";
+import { getSwapFactor } from "@/lib/swapState";
 
 const AMBIENT_VOLUME = 0.16; // quiet bed, not the focus
 const ENGINE_VOLUME = 0.55;

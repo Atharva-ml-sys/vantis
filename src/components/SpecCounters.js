@@ -30,10 +30,12 @@ function useCountUp(target, decimals, duration = 2000, start) {
 function SpecItem({ spec, index, inView }) {
   const display = useCountUp(spec.value, spec.decimals, 2000, inView);
   // Add thousands separators
-  const formatted = Number(display).toLocaleString("en-US", {
-    minimumFractionDigits: spec.decimals,
-    maximumFractionDigits: spec.decimals,
-  });
+  const formatted = spec.noComma
+    ? Number(display).toFixed(spec.decimals)
+    : Number(display).toLocaleString("en-US", {
+        minimumFractionDigits: spec.decimals,
+        maximumFractionDigits: spec.decimals,
+      });
 
   return (
     <motion.div

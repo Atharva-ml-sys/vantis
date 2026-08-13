@@ -484,7 +484,7 @@ export const JETS = [
       { label: "Max Speed", value: 3.3, suffix: " Mach", decimals: 1 },
       { label: "Service Ceiling", value: 85000, suffix: " ft", decimals: 0 },
       { label: "Range", value: 3200, suffix: " nmi", decimals: 0 },
-      { label: "First Flight", value: 1964, suffix: "", decimals: 0 },
+      { label: "First Flight", value: 1964, suffix: "", decimals: 0, noComma: true },
       { label: "Speed Record", value: 2193, suffix: " mph", decimals: 0 },
     ],
 

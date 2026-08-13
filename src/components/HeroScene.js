@@ -6,6 +6,7 @@ import { useGLTF, Environment, Html, useProgress } from "@react-three/drei";
 import * as THREE from "three";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { swapFactors } from "@/lib/swapState";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -23,15 +24,10 @@ const SWAP_SCALE_FACTOR = 1.0; // swapped-in model's scaled bounding radius rela
 // left behind.
 const scrollState = { progress: 0 };
 const jetRig = { ready: false, meshes: [], sections: [], radius: 1 };
-const swapFactors = {}; // id -> { factor }
+// swapFactors itself lives in @/lib/swapState — imported above — so the
+// audio manager can read live crossfade values without pulling in this
+// whole three.js/R3F module tree.
 const swapRigs = {}; // id -> { ready, meshes, nativeRadius, worldRadius }
-
-// Read-only window into the current jet's live swap crossfade — e.g. the
-// audio manager polls this to fade engine/missile sound in sync with the
-// same 3D swap it's tied to, without needing its own copy of scroll state.
-export function getSwapFactor(id) {
-  return swapFactors[id]?.factor ?? 0;
-}
 
 function computeSwapFactor(progress, inStart, inEnd, outStart, outEnd) {
   const rise = THREE.MathUtils.smoothstep(progress, inStart, inEnd);
@@ -450,11 +446,14 @@ export default function HeroScene({ jet }) {
   );
 }
 
-useGLTF.preload("/models/f22.glb");
-useGLTF.preload("/models/rafale.glb");
-useGLTF.preload("/models/sr71.glb");
-useGLTF.preload("/models/engine.glb");
-useGLTF.preload("/models/missile.glb");
-useGLTF.preload("/models/meteor.glb");
-useGLTF.preload("/models/scalp.glb");
-useGLTF.preload("/models/helmet.glb");
+// Targeted preload for exactly one jet — its own model plus whichever swap
+// models it uses (e.g. F-22 -> f22 + engine + missile). Called from page.js
+// the moment a jet is picked, so the fetch starts during the black
+// transition screen instead of waiting for HeroScene to mount. Deliberately
+// NOT called for every jet up front — that was the original all-8-at-once
+// preload this replaces, which forced every visitor to download ~37MB of
+// glb before ever reaching the fleet screen.
+export function preloadJetModels(jet) {
+  useGLTF.preload(jet.modelPath);
+  jet.swaps.forEach((swap) => useGLTF.preload(swap.modelPath));
+}
